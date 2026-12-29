@@ -44,10 +44,10 @@ index 7334b42..b79ce7d 100644
    'primops.hh',
 diff --git a/src/libexpr/include/nix/expr/niets-iets.hh b/src/libexpr/include/nix/expr/niets-iets.hh
 new file mode 100644
-index 0000000..276b360
+index 0000000..13c5ac3
 --- /dev/null
 +++ b/src/libexpr/include/nix/expr/niets-iets.hh
-@@ -0,0 +1,64 @@
+@@ -0,0 +1,72 @@
 +#pragma once
 +///@file
 +
@@ -67,6 +67,14 @@ index 0000000..276b360
 +
 +bool hasIets();
 +const char * ietsVersion();
++
++/**
++ * The evaluators below instantiate: the derivations and sources their
++ * evaluation made are written to the local store, the way the C++ evaluator
++ * writes a derivation when its primop runs, so a `drvPath` forced through
++ * evaluation is buildable afterwards. A read-only `EvalState`
++ * (`nix-instantiate --readonly-mode`) skips that write.
++ */
 +
 +/**
 + * Evaluate a Nix file using the embedded iets evaluator and construct `v`
@@ -154,10 +162,10 @@ index 847bb21..54afb19 100644
 +)
 diff --git a/src/libexpr/niets-iets.cc b/src/libexpr/niets-iets.cc
 new file mode 100644
-index 0000000..9b7d833
+index 0000000..dcc2258
 --- /dev/null
 +++ b/src/libexpr/niets-iets.cc
-@@ -0,0 +1,355 @@
+@@ -0,0 +1,381 @@
 +#include "nix/expr/niets-iets.hh"
 +
 +#include "nix/expr/attr-set.hh"
@@ -206,18 +214,21 @@ index 0000000..9b7d833
 +    const char * path,
 +    int pure,
 +    const char * system,
++    int instantiate,
 +    const NietsValueSink * sink,
 +    void * dst);
 +int niets_eval_expr(
 +    const char * expr,
 +    int pure,
 +    const char * system,
++    int instantiate,
 +    const NietsValueSink * sink,
 +    void * dst);
 +int niets_eval_flake(
 +    const char * installable,
 +    int pure,
 +    const char * system,
++    int instantiate,
 +    const NietsValueSink * sink,
 +    void * dst);
 +int niets_eval_flake_apply(
@@ -225,6 +236,7 @@ index 0000000..9b7d833
 +    const char * apply,
 +    int pure,
 +    const char * system,
++    int instantiate,
 +    const NietsValueSink * sink,
 +    void * dst);
 +int niets_instantiate_build(
@@ -414,7 +426,14 @@ index 0000000..9b7d833
 +    auto pathStr = localPath->string();
 +    auto sys = settings.thisSystem.get();
 +    auto sink = makeSink(state);
-+    return niets_eval_file(pathStr.c_str(), state.settings.pureEval ? 1 : 0, sys.c_str(), &sink, &v) == 0;
++    return niets_eval_file(
++               pathStr.c_str(),
++               state.settings.pureEval ? 1 : 0,
++               sys.c_str(),
++               state.settings.isReadOnly() ? 0 : 1,
++               &sink,
++               &v)
++        == 0;
 +#else
 +    (void) state;
 +    (void) path;
@@ -431,7 +450,14 @@ index 0000000..9b7d833
 +    std::string exprStr(expr);
 +    auto sys = settings.thisSystem.get();
 +    auto sink = makeSink(state);
-+    return niets_eval_expr(exprStr.c_str(), state.settings.pureEval ? 1 : 0, sys.c_str(), &sink, &v) == 0;
++    return niets_eval_expr(
++               exprStr.c_str(),
++               state.settings.pureEval ? 1 : 0,
++               sys.c_str(),
++               state.settings.isReadOnly() ? 0 : 1,
++               &sink,
++               &v)
++        == 0;
 +#else
 +    (void) state;
 +    (void) expr;
@@ -448,7 +474,14 @@ index 0000000..9b7d833
 +    std::string instStr(installable);
 +    auto sys = settings.thisSystem.get();
 +    auto sink = makeSink(state);
-+    return niets_eval_flake(instStr.c_str(), state.settings.pureEval ? 1 : 0, sys.c_str(), &sink, &v) == 0;
++    return niets_eval_flake(
++               instStr.c_str(),
++               state.settings.pureEval ? 1 : 0,
++               sys.c_str(),
++               state.settings.isReadOnly() ? 0 : 1,
++               &sink,
++               &v)
++        == 0;
 +#else
 +    (void) state;
 +    (void) installable;
@@ -475,6 +508,7 @@ index 0000000..9b7d833
 +               applyStr.c_str(),
 +               state.settings.pureEval ? 1 : 0,
 +               sys.c_str(),
++               state.settings.isReadOnly() ? 0 : 1,
 +               &sink,
 +               &v)
 +        == 0;
