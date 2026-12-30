@@ -31,10 +31,10 @@ index 1b141fb..7454fe8 100644
              TAG_IMM => match self {
 diff --git a/src/ffi.rs b/src/ffi.rs
 new file mode 100644
-index 0000000..6c85c66
+index 0000000..12bb4bb
 --- /dev/null
 +++ b/src/ffi.rs
-@@ -0,0 +1,611 @@
+@@ -0,0 +1,612 @@
 +//! C FFI entry points for embedding `iets` inside `libnixexpr` (`niets`).
 +//!
 +//! Official Nix's CLI is completely untouched; `iets` is only invoked behind
@@ -326,13 +326,14 @@ index 0000000..6c85c66
 +        session.catch_exit.store(true, Ordering::Relaxed);
 +        let _entered = session.enter();
 +        ignored::hush();
++        let _ = session.load_settings(&[]);
 +        if use_parallel {
-+            let _ = session.load_settings(&[]);
 +            session.log.progress.set_hidden(true);
 +        }
 +
 +        let mut cfg = EvalConfig::new()
 +            .session(session.clone())
++            .builds(true)
 +            .pure(pure)
 +            .lints(lint::Config::off());
 +        if let Some(sys) = system

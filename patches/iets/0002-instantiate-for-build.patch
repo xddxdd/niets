@@ -1,5 +1,5 @@
 diff --git a/src/cli/classic/nix.rs b/src/cli/classic/nix.rs
-index 1ce49c4..5efcf8e 100644
+index 1ce49c4..9f4a6da 100644
 --- a/src/cli/classic/nix.rs
 +++ b/src/cli/classic/nix.rs
 @@ -352,6 +352,59 @@ fn eval_run(ev: &mut Evaluator, n: &Nix) -> error::Result<Vec<u8>> {
@@ -15,8 +15,8 @@ index 1ce49c4..5efcf8e 100644
 +        return None;
 +    }
 +    let mut n = parse_build(rest).ok()?;
-+    let (cfg, transport, options) = nix_settings(&mut n.c, n.file.is_some(), false).ok()?;
-+    let ec = eval_config(&n.c, &cfg);
++    let (cfg, transport, options) = nix_settings(&mut n.c, n.file.is_some(), true).ok()?;
++    let ec = building(eval_config(&n.c, &cfg), &transport, &options);
 +    let run = n.run(ec, "nix build", false, false);
 +
 +    let (targets, plan) = if let Some((roots, plan)) = run.hit_plan() {
