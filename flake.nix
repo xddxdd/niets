@@ -1,5 +1,5 @@
 {
-  description = "Niets: Nix 2.36.0 with embedded iets 0.5.1 Rust evaluator";
+  description = "Niets: Nix 2.36.1 with embedded iets 0.5.1 Rust evaluator";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -182,7 +182,7 @@
             echo "$ver"
             echo "$ver" | grep -q "Niets"
             echo "$ver" | grep -q "iets 0.5.1"
-            echo "$ver" | grep -q "2.36.0"
+            echo "$ver" | grep -q "2.36.1"
 
             echo "--- JSON version ---"
             nix version --json | tee version.json
@@ -202,6 +202,19 @@
             echo "--- Explicit bypass via NIETS_DISABLE=1 ---"
             res=$(NIETS_DISABLE=1 nix eval --expr '20 + 22')
             test "$res" = "42"
+
+            echo "--- Cyclic values materialized successfully ---"
+            mkdir -p "$TMPDIR/cycle-flake"
+            cat > "$TMPDIR/cycle-flake/flake.nix" <<'EOF'
+            {
+              outputs = { self }: {
+                cycle = let x = { y = z; }; z = { x = x; }; in x;
+              };
+            }
+            EOF
+            res=$(IETS_CACHE=0 nix eval --impure \
+              "path:$TMPDIR/cycle-flake#cycle")
+            test "$res" = '{ y = { x = «repeated»; }; }'
 
             echo "--- Native official Nix commands ---"
             nix-store --version
