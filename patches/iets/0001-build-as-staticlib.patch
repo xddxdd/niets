@@ -1,11 +1,11 @@
 diff --git a/Cargo.toml b/Cargo.toml
-index d202b17..5be7757 100644
+index ee5d5b8..3c6b5d0 100644
 --- a/Cargo.toml
 +++ b/Cargo.toml
-@@ -3,6 +3,10 @@ name = "iets"
- version = "0.3.0"
- license = "LGPL-2.1-or-later"
- edition = "2024"
+@@ -16,6 +16,10 @@ include = [
+     "/README.md",
+     "/COPYING",
+ ]
 +[lib]
 +name = "iets"
 +crate-type = ["rlib", "staticlib"]
@@ -13,18 +13,18 @@ index d202b17..5be7757 100644
  [[bin]]
  name = "iets"
  path = "src/main.rs"
-@@ -54,8 +58,8 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
- rustls-native-certs = "0.8"
- # the CA roots when the machine has none (src/fetch/roots.rs)
- webpki-roots = "1"
+@@ -44,8 +48,8 @@ serde_json = "1"
+ tempfile = "3"
+ 
+ [target.'cfg(not(target_os = "wasi"))'.dependencies]
 -mimalloc = "0.1"
 -libmimalloc-sys = { version = "0.1", features = ["extended"] }
 +mimalloc = { version = "0.1", optional = true }
 +libmimalloc-sys = { version = "0.1", features = ["extended"], optional = true }
  
- [target.'cfg(windows)'.dependencies]
- windows-sys = { version = "0.61", features = [
-@@ -82,7 +86,7 @@ protox = "0.10"
+ [features]
+ # Memory census behind IETS_STATS=2 (docs/reference/settings.md); off the hot path when unset.
+@@ -55,7 +59,7 @@ stats2 = ["iets-core/stats2"]
  opt-level = 3
  lto = "thin"
  codegen-units = 16
@@ -33,16 +33,83 @@ index d202b17..5be7757 100644
  debug = 1
  [profile.bench]
  inherits = "release"
-diff --git a/src/eval/mod.rs b/src/eval/mod.rs
-index f6c4ce8..f31d4df 100644
---- a/src/eval/mod.rs
-+++ b/src/eval/mod.rs
-@@ -3748,7 +3748,7 @@ impl Evaluator {
-             crate::builtins::text::regex_cache_len()
-         );
-         // SAFETY: a null argument prints to stderr.
--        #[cfg(not(target_os = "wasi"))]
-+        #[cfg(all(not(target_os = "wasi"), feature = "libmimalloc-sys"))]
-         unsafe {
-             libmimalloc_sys::mi_stats_print(ptr::null_mut())
-         };
+diff --git a/crates/core/Cargo.toml b/crates/core/Cargo.toml
+index 8bffe06..0be7c03 100644
+--- a/crates/core/Cargo.toml
++++ b/crates/core/Cargo.toml
+@@ -61,7 +61,7 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
+ rustls-native-certs = "0.8"
+ # the CA roots when the machine has none (src/fetch/roots.rs)
+ webpki-roots = "1"
+-libmimalloc-sys = { version = "0.1", features = ["extended"] }
++libmimalloc-sys = { version = "0.1", features = ["extended"], optional = true }
+ 
+ [target.'cfg(windows)'.dependencies]
+ windows-sys = { version = "0.101", features = [
+@@ -80,6 +80,7 @@ windows-sys = { version = "0.101", features = [
+ [features]
+ # Memory census behind IETS_STATS=2 (docs/reference/settings.md); off the hot path when unset.
+ stats2 = []
++libmimalloc-sys = ["dep:libmimalloc-sys"]
+ # helpers for the tests of the crate above
+ testkit = ["iets-store/testkit", "iets-sys/testkit"]
+ 
+diff --git a/crates/core/src/eval/stats.rs b/crates/core/src/eval/stats.rs
+index 5777f5f..edf469e 100644
+--- a/crates/core/src/eval/stats.rs
++++ b/crates/core/src/eval/stats.rs
+@@ -170,7 +170,7 @@ impl Evaluator {
+             StatsFormat::Plain => {
+                 stats.print_plain();
+                 // SAFETY: a null argument prints to stderr.
+-                #[cfg(not(target_os = "wasi"))]
++                #[cfg(all(not(target_os = "wasi"), feature = "libmimalloc-sys"))]
+                 unsafe {
+                     libmimalloc_sys::mi_stats_print(ptr::null_mut())
+                 };
+@@ -179,7 +179,7 @@ impl Evaluator {
+                 }
+             }
+             StatsFormat::Json => {
+-                #[cfg(not(target_os = "wasi"))]
++                #[cfg(all(not(target_os = "wasi"), feature = "libmimalloc-sys"))]
+                 {
+                     stats.mimalloc = mimalloc_stats();
+                 }
+@@ -209,7 +209,7 @@ fn duration_seconds<S: Serializer>(duration: &Duration, serializer: S) -> Result
+     serializer.serialize_f64(duration.as_secs_f64())
+ }
+ 
+-#[cfg(not(target_os = "wasi"))]
++#[cfg(all(not(target_os = "wasi"), feature = "libmimalloc-sys"))]
+ fn mimalloc_stats() -> Option<serde_json::Value> {
+     // SAFETY: passing null gives us an owned C string which we free later
+     unsafe {
+diff --git a/src/main.rs b/src/main.rs
+index 3075ac8..6f229e0 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -5,12 +5,12 @@ use iets::cli::run::{classic_name, dispatch};
+ use iets::sys;
+ 
+ // musl's malloc costs up to 30% (docs/explanation/static-build.md)
+-#[cfg(not(target_os = "wasi"))]
++#[cfg(all(not(target_os = "wasi"), feature = "mimalloc"))]
+ #[global_allocator]
+ static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
+ 
+ /// `mi_option_allow_thp` in mimalloc v3, which libmimalloc-sys has no name for.
+-#[cfg(not(target_os = "wasi"))]
++#[cfg(all(not(target_os = "wasi"), feature = "libmimalloc-sys"))]
+ const MI_OPTION_ALLOW_THP: libmimalloc_sys::mi_option_t = 43;
+ 
+ fn main() {
+@@ -18,7 +18,7 @@ fn main() {
+     // sys::advise_huge. Cleared after its start, the option stops that for
+     // later arenas only: cleared before, it disables THP for the process.
+     // SAFETY: an option store.
+-    #[cfg(not(target_os = "wasi"))]
++    #[cfg(all(not(target_os = "wasi"), feature = "libmimalloc-sys"))]
+     unsafe {
+         libmimalloc_sys::mi_option_set(MI_OPTION_ALLOW_THP, 0)
+     };

@@ -1,3 +1,34 @@
+diff --git a/crates/core/src/runtime/value.rs b/crates/core/src/runtime/value.rs
+index 1b141fb..7454fe8 100644
+--- a/crates/core/src/runtime/value.rs
++++ b/crates/core/src/runtime/value.rs
+@@ -428,7 +428,7 @@ impl ThunkObj {
+ 
+ impl ListObj {
+     #[inline]
+-    pub(crate) fn cells(&self) -> &'static [Cell] {
++    pub fn cells(&self) -> &'static [Cell] {
+         #[cfg(feature = "stats2")]
+         self.flags.store(1, Ordering::Relaxed);
+         self.cells_for_init()
+@@ -467,7 +467,7 @@ impl AttrsObj {
+     /// The entries as one sorted slice. A union must have been flattened
+     /// (`Arena::flat`) by the caller; iteration without a copy is `iter()`.
+     #[inline]
+-    pub(crate) fn attrs(&self) -> &'static [Attr] {
++    pub fn attrs(&self) -> &'static [Attr] {
+         #[cfg(feature = "stats2")]
+         self.flags.fetch_or(0x80, Ordering::Relaxed);
+         self.attrs_raw()
+@@ -854,7 +854,7 @@ impl Word {
+ 
+     /// Classify a forced word. Panics on thunks and EMPTY: callers force first.
+     #[inline]
+-    pub(crate) fn view(self) -> Value {
++    pub fn view(self) -> Value {
+         match self.tag() {
+             TAG_INT => Value::Int(self.imm_int_value()),
+             TAG_IMM => match self {
 diff --git a/src/ffi.rs b/src/ffi.rs
 new file mode 100644
 index 0000000..6c85c66
@@ -616,15 +647,12 @@ index 0000000..6c85c66
 +    0
 +}
 diff --git a/src/lib.rs b/src/lib.rs
-index 20e2f92..ff07e1b 100644
+index a81711f..9f5135b 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -23,6 +23,8 @@ pub mod error;
- pub mod eval;
- pub mod events;
- pub mod fetch;
+@@ -9,3 +9,5 @@ pub use iets_core::{
+ 
+ pub mod cli;
+ pub mod devenv;
 +#[cfg(not(target_os = "wasi"))]
 +pub mod ffi;
- pub(crate) mod flake;
- pub mod ignored;
- pub mod jobs;

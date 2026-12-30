@@ -1,6 +1,6 @@
 # Niets
 
-Nix 2.36.0 with [iets](https://github.com/numtide/iets) 0.3.0 wired in behind the scenes.
+Nix 2.36.1 with [iets](https://github.com/numtide/iets) 0.5.1 wired in behind the scenes.
 
 ## Replace your Nix
 
