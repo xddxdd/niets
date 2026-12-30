@@ -53,10 +53,10 @@ index 1b141fb..184a6ae 100644
          }
 diff --git a/src/ffi.rs b/src/ffi.rs
 new file mode 100644
-index 0000000..1e9ebf5
+index 0000000..9f94556
 --- /dev/null
 +++ b/src/ffi.rs
-@@ -0,0 +1,669 @@
+@@ -0,0 +1,671 @@
 +//! C FFI entry points for embedding `iets` inside `libnixexpr` (`niets`).
 +//!
 +//! Official Nix's CLI is completely untouched; `iets` is only invoked behind
@@ -441,12 +441,13 @@ index 0000000..1e9ebf5
 +            .flatten() else {
 +                return false;
 +            };
-+            if instantiate {
-+                instantiate_evaluated(&ev_main);
-+            }
 +            // SAFETY: caller guarantees `sink` and `dst` are valid for this call,
 +            // and we are back on the caller's thread (safe for Boehm GC).
-+            unsafe { emit_word(&mut ev_main, w, sink, dst, &mut Vec::new()) }
++            let ok = unsafe { emit_word(&mut ev_main, w, sink, dst, &mut Vec::new()) };
++            if ok && instantiate {
++                instantiate_evaluated(&ev_main);
++            }
++            ok
 +        } else {
 +            let mut ev = cfg.build();
 +            let args = EvalArgs {
@@ -462,11 +463,12 @@ index 0000000..1e9ebf5
 +            let Some(w) = apply_expr(&mut ev, w, apply.as_deref()) else {
 +                return false;
 +            };
-+            if instantiate {
++            // SAFETY: caller guarantees `sink` and `dst` are valid for this call.
++            let ok = unsafe { emit_word(&mut ev, w, sink, dst, &mut Vec::new()) };
++            if ok && instantiate {
 +                instantiate_evaluated(&ev);
 +            }
-+            // SAFETY: caller guarantees `sink` and `dst` are valid for this call.
-+            unsafe { emit_word(&mut ev, w, sink, dst, &mut Vec::new()) }
++            ok
 +        }
 +    }))
 +    .unwrap_or(false);
